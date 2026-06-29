@@ -205,7 +205,7 @@
           <select 
             value={currentVal || ''} 
             onChange={(e) => onChangeFn(e.target.value)}
-            className="w-full bg-gray-900 border border-gray-700 text-gray-200 rounded p-1 text-xs focus:ring-1 focus:ring-blue-500 outline-none"
+            className="w-full bg-gray-900 border border-gray-700 text-gray-200 rounded p-1 text-xs focus:ring-1 focus:ring-blue-500 outline-none block print:hidden"
           >
             <option value="">-</option>
             <option value="10">Entregado (10)</option>
@@ -218,7 +218,7 @@
           <select 
             value={currentVal || ''} 
             onChange={(e) => onChangeFn(e.target.value)}
-            className="w-full bg-gray-900 border border-gray-700 text-gray-200 rounded p-1 text-xs focus:ring-1 focus:ring-blue-500 outline-none"
+            className="w-full bg-gray-900 border border-gray-700 text-gray-200 rounded p-1 text-xs focus:ring-1 focus:ring-blue-500 outline-none block print:hidden"
           >
             <option value="">-</option>
             <option value="10">🟢 Excelente (10)</option>
@@ -237,7 +237,7 @@
             placeholder="0-10"
             value={currentVal || ''} 
             onChange={(e) => onChangeFn(e.target.value)}
-            className="w-full bg-gray-900 border border-gray-700 text-center text-gray-200 rounded p-1 text-xs focus:ring-1 focus:ring-blue-500 outline-none"
+            className="w-full bg-gray-900 border border-gray-700 text-center text-gray-200 rounded p-1 text-xs focus:ring-1 focus:ring-blue-500 outline-none block print:hidden"
           />
         );
       }
@@ -247,7 +247,6 @@
       return appData.categoryWeights?.[classId] || { exams: 50, homework: 30, attitude: 20 };
     }
 
-    // Corregido bug de tipado al leer las columnas de appData de forma segura
     function getColumnsByCategory(appData, classId, category) {
       return (appData.columns?.[classId] || []).filter(col => col.category === category);
     }
@@ -399,7 +398,7 @@
       };
     }
 
-    // --- MODELO DE DATOS INICIALES PARA EL ENTORNO ---
+    // --- MODELO DE DATOS INICIALES PARA EL ENTORNO (UNA SOLA VEZ) ---
     function getInitialDemoData() {
       return {
         classes: [
@@ -464,7 +463,7 @@
       };
     }
 
-    // Componente de Iconos SVG
+    // Componente de Iconos SVG declarado como función tradicional hoisted de nivel superior (UNA SOLA VEZ)
     function Icon({ name, className = "w-5 h-5" }) {
       const icons = {
         BookOpen: (
@@ -571,7 +570,7 @@
         ),
         Printer: (
           <svg className={className} fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
-            <path strokeLinecap="round" strokeLinejoin="round" d="M6.72 13.8A2.24 2.24 0 019 11.56h6a2.24 2.24 0 012.28 2.24v2.7h1.44a1.8 1.8 0 001.8-1.8v-4.5a1.8 1.8 0 00-1.8-1.8H5.28a1.8 1.8 0 00-1.8 1.8v4.5a1.8 1.8 0 001.8 1.8h1.44v-2.7z" />
+            <path strokeLinecap="round" strokeLinejoin="round" d="M6.72 13.8A2.24 2.24 0 019 11.56h6a2.24 2.24 0 012.28 2.24v2.7h1.44a1.8 1.8 0 00-1.8-1.8H5.28a1.8 1.8 0 00-1.8 1.8v4.5a1.8 1.8 0 001.8 1.8h1.44v-2.7z" />
             <path strokeLinecap="round" strokeLinejoin="round" d="M15 7.06V4.5a1.8 1.8 0 00-1.8-1.8H10.8a1.8 1.8 0 00-1.8 1.8v2.56" />
             <rect x="7" y="14" width="10" height="6" rx="1" fill="currentColor" opacity="0.1" />
           </svg>
@@ -861,18 +860,6 @@
         setShowWeightModal(false);
       }
 
-      function handleOpenColumnModal(category, col = null) {
-        setActiveColumnCategory(category);
-        if (col) {
-          setEditingColumn(col);
-          setColumnForm({ name: col.name, weight: col.weight, evalType: col.evalType });
-        } else {
-          setEditingColumn(null);
-          setColumnForm({ name: '', weight: 0, evalType: 'number' });
-        }
-        setShowColumnModal(true);
-      }
-
       function handleSaveColumn(e) {
         e.preventDefault();
         if (!columnForm.name.trim()) return;
@@ -1012,14 +999,29 @@
         saveAppData({ ...appData, attendance: updatedAttendance });
       }
 
+      // --- MATRICULACIÓN DE ALUMNO: REUTILIZANDO ID SI YA EXISTE EN OTRA CLASE ---
       function handleAddStudent(e) {
         e.preventDefault();
         if (!newStudentName.trim()) return;
 
         const classId = selectedClassId;
         const currentClassStudents = appData.students?.[classId] || [];
+        const normalizedName = newStudentName.trim().toLowerCase();
         
-        const newStudent = { id: 'student_' + Date.now(), name: newStudentName.trim() };
+        // Verificación entre todas las clases para heredar el mismo identificador único
+        let existingId = null;
+        Object.keys(appData.students || {}).forEach(cId => {
+          const list = appData.students[cId] || [];
+          const matched = list.find(s => s.name.trim().toLowerCase() === normalizedName);
+          if (matched) {
+            existingId = matched.id;
+          }
+        });
+
+        const newStudent = { 
+          id: existingId || ('student_' + Date.now()), 
+          name: newStudentName.trim() 
+        };
 
         const updatedStudents = { ...appData.students, [classId]: [...currentClassStudents, newStudent] };
         const updatedGrades = { ...appData.grades };
@@ -1186,15 +1188,20 @@
         const studentData = { id: student.id, name: student.name, classesData: [] };
 
         student.clases.forEach(cls => {
-          const examAvg = calculateCategoryAverage(appData, cls.id, student.id, 'exams');
-          const homeworkAvg = calculateHomeworkStats(appData, cls.id, student.id).average;
-          const attitudeAvg = calculateAttitudeStats(appData, cls.id, student.id).average;
-          const finalGrade = calculateFinalGrade(appData, cls.id, student.id);
-          const attendanceStats = calculateAttendanceStats(appData, cls.id, student.id);
+          // Resolución inteligente: localizar la ID interna exacta de este alumno en esta asignatura
+          const classStudents = appData.students?.[cls.id] || [];
+          const matched = classStudents.find(s => s.name.trim().toLowerCase() === student.name.toLowerCase());
+          const actualStudentIdInClass = matched ? matched.id : student.id;
+
+          const examAvg = calculateCategoryAverage(appData, cls.id, actualStudentIdInClass, 'exams');
+          const homeworkAvg = calculateHomeworkStats(appData, cls.id, actualStudentIdInClass).average;
+          const attitudeAvg = calculateAttitudeStats(appData, cls.id, actualStudentIdInClass).average;
+          const finalGrade = calculateFinalGrade(appData, cls.id, actualStudentIdInClass);
+          const attendanceStats = calculateAttendanceStats(appData, cls.id, actualStudentIdInClass);
 
           // Breakdown of exams
           const examsList = getColumnsByCategory(appData, cls.id, 'exams');
-          const classGrades = appData.grades?.[cls.id]?.[student.id] || {};
+          const classGrades = appData.grades?.[cls.id]?.[actualStudentIdInClass] || {};
           const examsBreakdown = examsList.map(col => ({
             name: col.name,
             weight: col.weight,
@@ -1205,7 +1212,7 @@
           const classHomework = appData.homework?.[cls.id] || {};
           const homeworkRecords = [];
           Object.keys(classHomework).sort().forEach(date => {
-            const status = classHomework[date]?.[student.id];
+            const status = classHomework[date]?.[actualStudentIdInClass];
             if (status !== undefined && status !== null && status !== '') {
               homeworkRecords.push({ date, status });
             }
@@ -1215,7 +1222,7 @@
           const classAttitude = appData.attitude?.[cls.id] || {};
           const attitudeRecords = [];
           Object.keys(classAttitude).sort().forEach(date => {
-            const status = classAttitude[date]?.[student.id];
+            const status = classAttitude[date]?.[actualStudentIdInClass];
             if (status !== undefined && status !== null && status !== '') {
               attitudeRecords.push({ date, status });
             }
@@ -1359,7 +1366,7 @@
                 </div>
                 <div>
                   <label className="block text-xs font-semibold text-gray-400 uppercase tracking-wider mb-1">Contraseña</label>
-                  <input type="password" required className="w-full bg-gray-950 border border-gray-850 rounded-lg p-3 text-sm text-gray-200 placeholder-gray-655" placeholder="••••••••" value={authForm.password} onChange={(e) => setAuthForm({ ...authForm, password: e.target.value })} />
+                  <input type="password" required className="w-full bg-gray-950 border border-gray-855 rounded-lg p-3 text-sm text-gray-200 placeholder-gray-655" placeholder="••••••••" value={authForm.password} onChange={(e) => setAuthForm({ ...authForm, password: e.target.value })} />
                 </div>
                 <button type="submit" className="w-full py-3 px-4 bg-indigo-600 hover:bg-indigo-500 text-white font-semibold rounded-lg shadow-md transition-all text-sm">Iniciar Sesión</button>
               </form>
@@ -1409,7 +1416,7 @@
                 <Icon name="Users" className="w-4 h-4" /> <span>Alumnos & Reportes</span> {currentUser?.role !== 'admin' && <span className="ml-auto text-[9px] bg-amber-500/10 text-amber-300 px-1.5 py-0.5 rounded">Admin</span>}
               </button>
 
-              <p className="px-3 text-[10px] font-semibold text-gray-550 uppercase tracking-wider pt-6 mb-2">Administración</p>
+              <p className="px-3 text-[10px] font-semibold text-gray-555 uppercase tracking-wider pt-6 mb-2">Administración</p>
               <button onClick={() => { if (currentUser?.role !== 'admin') { triggerAlert('Acceso Restringido', 'La consola de administración está limitada al perfil de Administrador.'); return; } setActiveTab('settings'); setSelectedClassId(null); setSelectedReportStudent(null); setSelectedReportClass(null); setConsolidatedReport(null); setSidebarOpen(false); }} className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-all ${activeTab === 'settings' ? 'bg-indigo-600 text-white' : 'text-gray-400 hover:bg-gray-800'}`}>
                 <Icon name="Settings" className="w-4 h-4" /> <span>Consola Admin</span> {currentUser?.role !== 'admin' && <span className="ml-auto text-[9px] bg-amber-500/10 text-amber-300 px-1.5 py-0.5 rounded">Bloqueado</span>}
               </button>
@@ -1441,7 +1448,7 @@
           <main className="flex-1 flex flex-col min-w-0 overflow-x-hidden">
             <header className="h-16 bg-gray-900 border-b border-gray-800 flex items-center justify-between px-4 md:px-8 shrink-0 print:hidden">
               <div className="flex items-center gap-3">
-                <button onClick={() => setSidebarOpen(true)} className="md:hidden p-2 -ml-2 text-gray-400 hover:text-white hover:bg-gray-800 rounded-lg">
+                <button onClick={() => setSidebarOpen(true)} className="md:hidden p-2 -ml-2 text-gray-400 hover:text-white hover:bg-gray-850 rounded-lg">
                   <Icon name="Menu" className="w-6 h-6" />
                 </button>
                 <h2 className="text-sm font-semibold text-gray-200">
@@ -1484,7 +1491,7 @@
                     <div className="bg-gray-900 border border-gray-800 rounded-xl p-8 text-center space-y-4">
                       <div className="inline-flex items-center justify-center w-12 h-12 bg-gray-800 text-gray-400 rounded-full"><Icon name="BookOpen" className="w-6 h-6" /></div>
                       <h3 className="font-bold text-gray-200">No hay clases asignadas</h3>
-                      <p className="text-sm text-gray-500">Contacta con la administración del centro escolar para que vincule tus cursos.</p>
+                      <p className="text-sm text-gray-555">Contacta con la administración del centro escolar para que vincule tus cursos.</p>
                     </div>
                   ) : (
                     <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
@@ -1505,8 +1512,8 @@
                               <h3 className="text-xl font-bold text-white tracking-tight">{cls.name}</h3>
                               <p className="text-xs text-gray-400">Docente: {teacher ? teacher.fullName : 'No asignado'}</p>
                             </div>
-                            <div className="mt-6 pt-4 border-t border-gray-850 flex items-center justify-between">
-                              <span className="text-xs text-gray-450 flex items-center gap-1.5"><Icon name="Users" className="w-4 h-4 text-gray-500" /> {studentCount} {studentCount === 1 ? 'Alumno' : 'Alumnos'}</span>
+                            <div className="mt-6 pt-4 border-t border-gray-855 flex items-center justify-between">
+                              <span className="text-xs text-gray-455 flex items-center gap-1.5"><Icon name="Users" className="w-4 h-4 text-gray-500" /> {studentCount} {studentCount === 1 ? 'Alumno' : 'Alumnos'}</span>
                               <button onClick={() => { setSelectedClassId(cls.id); setNotebookTab('summary'); }} className="text-xs font-bold text-indigo-400 flex items-center gap-1">
                                 <span>Abrir cuaderno</span> <Icon name="ChevronRight" className="w-4 h-4" />
                               </button>
@@ -1547,7 +1554,7 @@
                             <span className="flex items-center gap-1"><span className="w-2 h-2 bg-emerald-500 rounded-full" />Actitud: {weights.attitude}%</span>
                           </div>
                         </div>
-                        <button onClick={() => { setTempWeights({ ...weights }); setShowWeightModal(true); }} className="px-3 py-1.5 bg-gray-855 text-gray-355 text-xs font-bold rounded-lg border border-gray-700 hover:bg-gray-800">
+                        <button onClick={() => { setTempWeights({ ...weights }); setShowWeightModal(true); }} className="px-3 py-1.5 bg-gray-855 text-gray-355 text-xs font-bold rounded-lg border border-gray-700 hover:bg-gray-850">
                           Ajustar Pesos
                         </button>
                       </div>
@@ -1659,10 +1666,10 @@
                               <div className="flex flex-wrap gap-2">
                                 {columns.length > 0 && (
                                   <button onClick={() => handleDistributeWeightsEvenly(category)} className="px-3 py-1.5 bg-gray-800 hover:bg-gray-700 text-gray-300 rounded-lg text-xs font-semibold flex items-center gap-1.5 border border-gray-700">
-                                    <Icon name="Percent" className="w-3.5 h-3.5" /> Repartir equitativamente
+                                    <Icon name="Percent" className="w-3.5 h-3.5 text-indigo-400" /> Repartir equitativamente
                                   </button>
                                 )}
-                                <button onClick={() => handleOpenColumnModal(category)} className="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-550 text-white rounded-lg text-xs font-bold flex items-center gap-1">
+                                <button onClick={() => handleOpenColumnModal(category)} className="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-555 text-white rounded-lg text-xs font-bold flex items-center gap-1">
                                   <Icon name="Plus" className="w-4 h-4" /> Añadir Columna
                                 </button>
                               </div>
@@ -1688,12 +1695,12 @@
                                             </div>
                                             <div className="flex items-center justify-center gap-1.5 text-[9px] text-gray-455">
                                               <span className="bg-gray-850 px-1.5 py-0.5 rounded">Peso: {col.weight}%</span>
-                                              <span className="bg-gray-800 px-1.5 py-0.5 rounded uppercase">{col.evalType}</span>
+                                              <span className="bg-gray-805 px-1.5 py-0.5 rounded uppercase">{col.evalType}</span>
                                             </div>
                                           </div>
                                         </th>
                                       ))}
-                                      <th className="p-4 text-center bg-gray-950/20 border-l border-gray-800">Media Cat.</th>
+                                      <th className="p-4 text-center bg-gray-955/20 border-l border-gray-800">Media Cat.</th>
                                     </tr>
                                   </thead>
                                   <tbody className="divide-y divide-gray-800 text-sm">
@@ -1709,7 +1716,7 @@
                                               {renderEvaluationValueControl(col.evalType, grades[col.id], (val) => handleGradeChange(student.id, col.id, val))}
                                             </td>
                                           ))}
-                                          <td className={`p-4 text-center bg-gray-950/20 font-bold border-l border-gray-800 ${getGradeColorClass(avg)}`}>{formatGrade(avg)}</td>
+                                          <td className={`p-4 text-center bg-gray-955/20 font-bold border-l border-gray-800 ${getGradeColorClass(avg)}`}>{formatGrade(avg)}</td>
                                         </tr>
                                       );
                                     })}
@@ -1738,7 +1745,7 @@
                           </div>
 
                           {classStudents.length === 0 ? (
-                            <div className="p-8 text-center text-gray-550 text-sm">Registra alumnos primero para controlar los deberes diarios.</div>
+                            <div className="p-8 text-center text-gray-500 text-sm">Registra alumnos primero para controlar los deberes diarios.</div>
                           ) : (
                             <div className="overflow-x-auto">
                               <table className="w-full text-left border-collapse">
@@ -1762,7 +1769,7 @@
                                         <td className="p-4 font-semibold text-gray-100">{student.name}</td>
                                         <td className="p-4">
                                           <div className="flex items-center justify-center gap-1.5">
-                                            <button onClick={() => handleHomeworkChange(student.id, '10')} className={`px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1 transition-all ${currentStatus === '10' ? 'bg-emerald-600 text-white shadow shadow-emerald-600/20' : 'bg-gray-955 border border-gray-855 text-gray-450 hover:bg-gray-800'}`}>
+                                            <button onClick={() => handleHomeworkChange(student.id, '10')} className={`px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1 transition-all ${currentStatus === '10' ? 'bg-emerald-600 text-white shadow shadow-emerald-600/20' : 'bg-gray-955 border border-gray-855 text-gray-400 hover:bg-gray-800'}`}>
                                               <Icon name="Check" className="w-3.5 h-3.5" /> Entregado
                                             </button>
                                             <button onClick={() => handleHomeworkChange(student.id, '5')} className={`px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1 transition-all ${currentStatus === '5' ? 'bg-amber-600 text-white shadow shadow-amber-600/20' : 'bg-gray-955 border border-gray-855 text-gray-405 hover:bg-gray-800'}`}>
@@ -1787,7 +1794,7 @@
                         </div>
                       )}
 
-                      {/* DETALLE CATEGORÍA ACTITUD POR DÍAS (ACTUALIZADO COMO SOLICITADO) */}
+                      {/* DETALLE CATEGORÍA ACTITUD POR DÍAS */}
                       {notebookTab === 'attitude' && (
                         <div className="divide-y divide-gray-850">
                           <div className="p-4 bg-gray-955/40 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
@@ -1832,13 +1839,13 @@
                                             <button onClick={() => handleAttitudeChange(student.id, '10')} className={`px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1 transition-all ${currentStatus === '10' ? 'bg-emerald-600 text-white shadow shadow-emerald-600/20' : 'bg-gray-955 border border-gray-855 text-gray-400 hover:bg-gray-800'}`}>
                                               🟢 Excelente
                                             </button>
-                                            <button onClick={() => handleAttitudeChange(student.id, '7.5')} className={`px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1 transition-all ${currentStatus === '7.5' ? 'bg-blue-600 text-white shadow shadow-blue-600/20' : 'bg-gray-955 border border-gray-855 text-gray-400 hover:bg-gray-800'}`}>
+                                            <button onClick={() => handleAttitudeChange(student.id, '7.5')} className={`px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1 transition-all ${currentStatus === '7.5' ? 'bg-blue-600 text-white shadow shadow-blue-600/20' : 'bg-gray-955 border border-gray-855 text-gray-405 hover:bg-gray-800'}`}>
                                               🔵 Bien
                                             </button>
-                                            <button onClick={() => handleAttitudeChange(student.id, '5')} className={`px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1 transition-all ${currentStatus === '5' ? 'bg-amber-600 text-white shadow shadow-amber-600/20' : 'bg-gray-955 border border-gray-855 text-gray-400 hover:bg-gray-800'}`}>
+                                            <button onClick={() => handleAttitudeChange(student.id, '5')} className={`px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1 transition-all ${currentStatus === '5' ? 'bg-amber-600 text-white shadow shadow-amber-600/20' : 'bg-gray-955 border border-gray-855 text-gray-405 hover:bg-gray-800'}`}>
                                               🟡 Regular
                                             </button>
-                                            <button onClick={() => handleAttitudeChange(student.id, '0')} className={`px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1 transition-all ${currentStatus === '0' ? 'bg-rose-600 text-white shadow shadow-rose-600/20' : 'bg-gray-955 border border-gray-855 text-gray-400 hover:bg-gray-800'}`}>
+                                            <button onClick={() => handleAttitudeChange(student.id, '0')} className={`px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1 transition-all ${currentStatus === '0' ? 'bg-rose-600 text-white shadow shadow-rose-600/20' : 'bg-gray-955 border border-gray-855 text-gray-405 hover:bg-gray-800'}`}>
                                               🔴 Mal
                                             </button>
                                           </div>
@@ -1847,7 +1854,7 @@
                                         <td className="p-4 text-center font-mono text-gray-300">{stats.bien} d</td>
                                         <td className="p-4 text-center font-mono text-gray-300">{stats.regular} d</td>
                                         <td className="p-4 text-center font-mono text-rose-455">{stats.mal} d</td>
-                                        <td className={`p-4 text-center bg-gray-955/20 font-bold ${getGradeColorClass(stats.average)}`}>{formatGrade(stats.average)}</td>
+                                        <td className={`p-4 text-center bg-gray-950/20 font-bold ${getGradeColorClass(stats.average)}`}>{formatGrade(stats.average)}</td>
                                       </tr>
                                     );
                                   })}
@@ -1861,7 +1868,7 @@
                       {/* ASISTENCIA DIARIA */}
                       {notebookTab === 'attendance' && (
                         <div className="divide-y divide-gray-855">
-                          <div className="p-4 bg-gray-950/40 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                          <div className="p-4 bg-gray-955/40 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                             <div>
                               <h3 className="text-sm font-bold text-white uppercase tracking-wider">🗓️ Control de Asistencia</h3>
                               <p className="text-xs text-gray-400">Marca el estado de la sesión para cada estudiante.</p>
@@ -1911,8 +1918,8 @@
                                           </div>
                                         </td>
                                         <td className="p-4 text-center font-mono text-gray-300 border-l border-gray-800">{stats.presents} d</td>
-                                        <td className={`p-4 text-center font-mono ${stats.absences > 0 ? 'text-rose-400 font-semibold' : 'text-gray-550'}`}>{stats.absences} d</td>
-                                        <td className={`p-4 text-center font-mono ${stats.tardiness > 0 ? 'text-amber-400' : 'text-gray-550'}`}>{stats.tardiness} d</td>
+                                        <td className={`p-4 text-center font-mono ${stats.absences > 0 ? 'text-rose-400 font-semibold' : 'text-gray-505'}`}>{stats.absences} d</td>
+                                        <td className={`p-4 text-center font-mono ${stats.tardiness > 0 ? 'text-amber-400' : 'text-gray-505'}`}>{stats.tardiness} d</td>
                                         <td className={`p-4 text-center bg-gray-955/20 font-bold ${stats.attendancePercentage >= 90 ? 'text-emerald-400' : stats.attendancePercentage >= 80 ? 'text-amber-400' : 'text-rose-400'}`}>{stats.attendancePercentage}%</td>
                                       </tr>
                                     );
@@ -1944,15 +1951,23 @@
                   );
                 }
 
+                // ============================================================================
+                // --- UNIFICACIÓN DE ALUMNOS CON ASIGNATURAS COMBINADAS ---
+                // ============================================================================
                 const pupilsMap = {};
                 (appData.classes || []).forEach(cls => {
                   const studentsInCls = appData.students?.[cls.id] || [];
                   studentsInCls.forEach(st => {
-                    if (!pupilsMap[st.id]) {
-                      pupilsMap[st.id] = { id: st.id, name: st.name, clases: [] };
+                    const normalizedKey = st.name.trim().toLowerCase();
+                    if (!pupilsMap[normalizedKey]) {
+                      pupilsMap[normalizedKey] = { 
+                        id: st.id, 
+                        name: st.name.trim(), 
+                        clases: [] 
+                      };
                     }
-                    if (!pupilsMap[st.id].clases.some(c => c.id === cls.id)) {
-                      pupilsMap[st.id].clases.push(cls);
+                    if (!pupilsMap[normalizedKey].clases.some(c => c.id === cls.id)) {
+                      pupilsMap[normalizedKey].clases.push(cls);
                     }
                   });
                 });
@@ -2034,30 +2049,35 @@
                 const weights = getClassWeights(appData, cls.id);
                 const examsList = getColumnsByCategory(appData, cls.id, 'exams');
 
-                const grades = appData.grades?.[cls.id]?.[student.id] || {};
-                const examAvg = calculateCategoryAverage(appData, cls.id, student.id, 'exams');
-                const finalGrade = calculateFinalGrade(appData, cls.id, student.id);
-                const attendanceStats = calculateAttendanceStats(appData, cls.id, student.id);
+                // Localizar ID específico de este alumno en esta asignatura por su nombre
+                const classStudents = appData.students?.[cls.id] || [];
+                const matched = classStudents.find(s => s.name.trim().toLowerCase() === student.name.toLowerCase());
+                const actualStudentId = matched ? matched.id : student.id;
+
+                const grades = appData.grades?.[cls.id]?.[actualStudentId] || {};
+                const examAvg = calculateCategoryAverage(appData, cls.id, actualStudentId, 'exams');
+                const finalGrade = calculateFinalGrade(appData, cls.id, actualStudentId);
+                const attendanceStats = calculateAttendanceStats(appData, cls.id, actualStudentId);
 
                 // Desglose de deberes por fecha
-                const hwStats = calculateHomeworkStats(appData, cls.id, student.id);
+                const hwStats = calculateHomeworkStats(appData, cls.id, actualStudentId);
                 const homeworkAvg = hwStats.average;
                 const classHomework = appData.homework?.[cls.id] || {};
                 const studentHwRecords = [];
                 Object.keys(classHomework).sort().forEach(date => {
-                  const status = classHomework[date]?.[student.id];
+                  const status = classHomework[date]?.[actualStudentId];
                   if (status !== undefined && status !== null && status !== '') {
                     studentHwRecords.push({ date, status });
                   }
                 });
 
                 // Desglose de actitud por fecha
-                const attStats = calculateAttitudeStats(appData, cls.id, student.id);
+                const attStats = calculateAttitudeStats(appData, cls.id, actualStudentId);
                 const attitudeAvg = attStats.average;
                 const classAttitude = appData.attitude?.[cls.id] || {};
                 const studentAttRecords = [];
                 Object.keys(classAttitude).sort().forEach(date => {
-                  const status = classAttitude[date]?.[student.id];
+                  const status = classAttitude[date]?.[actualStudentId];
                   if (status !== undefined && status !== null && status !== '') {
                     studentAttRecords.push({ date, status });
                   }
@@ -2066,21 +2086,21 @@
                 return (
                   <div className="space-y-6 max-w-4xl mx-auto print:max-w-full print:p-0">
                     <div className="flex items-center justify-between gap-4 print:hidden">
-                      <button onClick={() => { setSelectedReportStudent(null); setSelectedReportClass(null); }} className="px-3 py-1.5 bg-gray-800 text-gray-350 rounded text-xs font-bold">← Volver</button>
+                      <button onClick={() => { setSelectedReportStudent(null); setSelectedReportClass(null); }} className="px-3 py-1.5 bg-gray-880 text-gray-300 rounded text-xs font-bold hover:bg-gray-700">← Volver</button>
                       <button onClick={() => window.print()} className="inline-flex items-center gap-2 px-4 py-2 bg-gradient-to-r from-emerald-600 to-teal-600 text-white rounded-lg text-sm font-semibold shadow-lg">
                         <Icon name="Printer" className="w-4 h-4" /> Imprimir Boletín / PDF
                       </button>
                     </div>
 
                     {/* CLASE printable-report AÑADIDA PARA EXPEDICIÓN IMPECABLE DEL PDF */}
-                    <div className="printable-report bg-gray-900 border border-gray-800 rounded-2xl p-6 md:p-8 space-y-8 shadow-2xl print:bg-white print:text-black print:border-none print:shadow-none print:p-0">
+                    <div className="printable-report bg-gray-900 border border-gray-800 rounded-2xl p-6 md:p-8 space-y-8 shadow-2xl print:bg-white print:text-black print:border-none print:shadow-none print:p-0 animate-fadeIn">
                       <div className="flex flex-col sm:flex-row justify-between items-start gap-4 border-b border-gray-800 pb-6 print:border-gray-300">
                         <div>
                           <h2 className="text-xl font-bold tracking-wider uppercase text-indigo-400 print:text-indigo-650">Boletín de Progreso de Asignatura</h2>
                           <p className="text-2xl font-extrabold text-white print:text-black">{student.name}</p>
                           <p className="text-sm text-gray-400 print:text-gray-600">Asignatura: {cls.name} ({cls.level})</p>
                         </div>
-                        <div className="text-right text-xs text-gray-400 print:text-gray-650 space-y-1">
+                        <div className="text-right text-xs text-gray-400 print:text-gray-655 space-y-1">
                           <p className="font-bold text-gray-200 print:text-black">PLNotebook Digital</p>
                           <p>Docente: {users.find(u => u.id === cls.teacherId)?.fullName || 'No asignado'}</p>
                           <p>Fecha de emisión: {new Date().toLocaleDateString('es-ES')}</p>
@@ -2089,20 +2109,20 @@
 
                       <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
                         <div className="bg-gray-950 border border-gray-800 rounded-xl p-4 text-center print:bg-gray-100 print:border-gray-300">
-                          <span className="text-[10px] font-bold text-gray-450 uppercase tracking-wider">Nota Final</span>
+                          <span className="text-[10px] font-bold text-gray-405 uppercase tracking-wider">Nota Final</span>
                           <p className={`text-4xl font-black my-1 ${getGradeColorClass(finalGrade)} print:text-indigo-700`}>{formatGrade(finalGrade)}</p>
                           <span className="text-[10px] text-gray-500">Escala de 0 a 10</span>
                         </div>
                         <div className="bg-gray-950 border border-gray-800 rounded-xl p-4 text-center print:bg-gray-100 print:border-gray-300">
-                          <span className="text-[10px] font-bold text-gray-400 uppercase tracking-wider">Exámenes ({weights.exams}%)</span>
+                          <span className="text-[10px] font-bold text-gray-404 uppercase tracking-wider">Exámenes ({weights.exams}%)</span>
                           <p className={`text-2xl font-extrabold my-2 ${getGradeColorClass(examAvg)} print:text-black`}>{formatGrade(examAvg)}</p>
                         </div>
                         <div className="bg-gray-950 border border-gray-800 rounded-xl p-4 text-center print:bg-gray-100 print:border-gray-300">
-                          <span className="text-[10px] font-bold text-gray-400 uppercase tracking-wider">Deberes ({weights.homework}%)</span>
+                          <span className="text-[10px] font-bold text-gray-404 uppercase tracking-wider">Deberes ({weights.homework}%)</span>
                           <p className={`text-2xl font-extrabold my-2 ${getGradeColorClass(homeworkAvg)} print:text-black`}>{formatGrade(homeworkAvg)}</p>
                         </div>
                         <div className="bg-gray-950 border border-gray-800 rounded-xl p-4 text-center print:bg-gray-100 print:border-gray-300">
-                          <span className="text-[10px] font-bold text-gray-400 uppercase tracking-wider">Actitud ({weights.attitude}%)</span>
+                          <span className="text-[10px] font-bold text-gray-404 uppercase tracking-wider">Actitud ({weights.attitude}%)</span>
                           <p className={`text-2xl font-extrabold my-2 ${getGradeColorClass(attitudeAvg)} print:text-black`}>{formatGrade(attitudeAvg)}</p>
                         </div>
                       </div>
@@ -2114,8 +2134,8 @@
                         <div className="border border-gray-800 rounded-xl overflow-hidden print:border-gray-300 text-xs">
                           <div className="bg-gray-955/60 p-3 font-bold text-gray-400 print:bg-gray-100 border-b border-gray-800">Evaluaciones de Exámenes</div>
                           <div className="p-4 space-y-2">
-                            {examsList.length === 0 ? <p className="text-gray-550">Sin pruebas parciales registradas en este curso.</p> : examsList.map(col => (
-                              <div key={col.id} className="flex justify-between items-center">
+                            {examsList.length === 0 ? <p className="text-gray-555">Sin pruebas parciales registradas en este curso.</p> : examsList.map((col, idx) => (
+                              <div key={idx} className="flex justify-between items-center">
                                 <span className="text-gray-305 print:text-gray-700">{col.name} ({col.weight}%)</span>
                                 <span className="font-bold text-gray-100 print:text-black">{grades[col.id] || 'N/C'}</span>
                               </div>
@@ -2127,13 +2147,13 @@
                         <div className="border border-gray-800 rounded-xl overflow-hidden print:border-gray-300 text-xs">
                           <div className="bg-gray-955/60 p-3 font-bold text-gray-400 print:bg-gray-100 border-b border-gray-850">Histórico de Deberes por Día</div>
                           <div className="p-4 space-y-2">
-                            {studentHwRecords.length === 0 ? <p className="text-gray-555">Sin deberes registrados en este curso.</p> : studentHwRecords.map(rec => {
+                            {studentHwRecords.length === 0 ? <p className="text-gray-555">Sin deberes registrados en este curso.</p> : studentHwRecords.map((rec, index) => {
                               let statusLabel = 'No entregado (0)';
                               if (rec.status === '10') statusLabel = '🟢 Entregado (10)';
                               if (rec.status === '5') statusLabel = '🟡 Incompleto (5)';
                               return (
-                                <div key={rec.date} className="flex justify-between items-center">
-                                  <span className="text-gray-300 print:text-gray-700">{rec.date}</span>
+                                <div key={index} className="flex justify-between items-center">
+                                  <span className="text-gray-305 print:text-gray-700">{rec.date}</span>
                                   <span className="font-bold text-gray-100 print:text-black">{statusLabel}</span>
                                 </div>
                               );
@@ -2145,14 +2165,14 @@
                         <div className="border border-gray-800 rounded-xl overflow-hidden print:border-gray-300 text-xs">
                           <div className="bg-gray-955/60 p-3 font-bold text-gray-400 print:bg-gray-100 border-b border-gray-800">Histórico de Actitud por Día</div>
                           <div className="p-4 space-y-2">
-                            {studentAttRecords.length === 0 ? <p className="text-gray-555">Sin registros de actitud.</p> : studentAttRecords.map(rec => {
+                            {studentAttRecords.length === 0 ? <p className="text-gray-555">Sin registros de actitud.</p> : studentAttRecords.map((rec, index) => {
                               let statusLabel = 'Deficiente (0)';
                               if (rec.status === '10') statusLabel = '🟢 Excelente (10)';
                               if (rec.status === '7.5') statusLabel = '🔵 Bien (7.5)';
                               if (rec.status === '5') statusLabel = '🟡 Regular (5)';
                               return (
-                                <div key={rec.date} className="flex justify-between items-center">
-                                  <span className="text-gray-300 print:text-gray-700">{rec.date}</span>
+                                <div key={index} className="flex justify-between items-center">
+                                  <span className="text-gray-305 print:text-gray-700">{rec.date}</span>
                                   <span className="font-bold text-gray-100 print:text-black">{statusLabel}</span>
                                 </div>
                               );
@@ -2161,19 +2181,20 @@
                         </div>
                       </div>
 
+                      {/* RESUMEN ESTADÍSTICO DE ASISTENCIA (CON RETRASOS INCLUIDOS) */}
                       <div className="border border-gray-850 rounded-xl p-4 bg-gray-955/30 print:bg-gray-100 print:border-gray-300 space-y-3 text-xs">
                         <h3 className="font-bold text-white print:text-black">Resumen Estadístico de Asistencia</h3>
                         <div className="grid grid-cols-2 sm:grid-cols-5 gap-4">
                           <div>
-                            <span className="text-gray-400 block">Días Lectivos Registrados</span>
+                            <span className="text-gray-400 block">Días Lectivos</span>
                             <span className="font-bold text-gray-100 print:text-black">{attendanceStats.activeDays} días</span>
                           </div>
                           <div>
-                            <span className="text-gray-400 block">Sesiones Asistidas</span>
+                            <span className="text-gray-400 block">Presencias</span>
                             <span className="font-bold text-emerald-450">{attendanceStats.presents} días</span>
                           </div>
                           <div>
-                            <span className="text-gray-400 block">Ausencias (Faltas)</span>
+                            <span className="text-gray-400 block">Faltas</span>
                             <span className="font-bold text-rose-400">{attendanceStats.absences} días</span>
                           </div>
                           <div>
@@ -2195,9 +2216,9 @@
               {/* INFORME CONSOLIDADO (SÓLO ADMINISTRADOR) */}
               {activeTab === 'students' && consolidatedReport && (() => {
                 return (
-                  <div className="space-y-6 print:p-0">
+                  <div className="space-y-6 print:p-0 animate-fadeIn">
                     <div className="flex items-center justify-between gap-4 print:hidden">
-                      <button onClick={() => setConsolidatedReport(null)} className="px-3 py-1.5 bg-gray-800 text-gray-300 rounded text-xs font-bold">← Volver al portal</button>
+                      <button onClick={() => setConsolidatedReport(null)} className="px-3 py-1.5 bg-gray-800 text-gray-300 rounded text-xs font-bold hover:bg-gray-700">← Volver al portal</button>
                       <button onClick={() => window.print()} className="inline-flex items-center gap-2 px-4 py-2 bg-gradient-to-r from-indigo-600 to-sky-600 text-white rounded-lg text-sm font-semibold shadow-lg">
                         <Icon name="Printer" className="w-4 h-4" /> Imprimir Expediente (PDF)
                       </button>
@@ -2211,7 +2232,7 @@
                         <div key={student.id} className="print-page-break flex flex-col justify-center items-center text-center py-20 print:py-40 print:border-none">
                           <div className="space-y-4">
                             <h1 className="text-4xl font-black text-white print:text-black tracking-tight uppercase">Reporte Consolidado Escolar</h1>
-                            <p className="text-sm text-gray-400 print:text-gray-650 font-medium">Dirección del Centro · Cuaderno de Notas PLNotebook</p>
+                            <p className="text-sm text-gray-400 print:text-gray-600 font-medium">Dirección del Centro · Cuaderno de Notas PLNotebook</p>
                           </div>
                           
                           <div className="py-12 border-y border-gray-800 print:border-gray-305 w-full max-w-xl mx-auto my-12 space-y-4">
@@ -2248,19 +2269,19 @@
                                 {/* Grid de Puntuaciones */}
                                 <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
                                   <div className="bg-gray-950 border border-gray-800 rounded-xl p-3 text-center print:bg-gray-100 print:border-gray-300">
-                                    <span className="text-[10px] font-bold text-gray-400 uppercase tracking-wider">Nota Final</span>
+                                    <span className="text-[10px] font-bold text-gray-405 uppercase tracking-wider">Nota Final</span>
                                     <p className={`text-2xl font-black my-1 ${getGradeColorClass(cData.grades.final)} print:text-indigo-700`}>{formatGrade(cData.grades.final)}</p>
                                   </div>
-                                  <div className="bg-gray-955 border border-gray-800 rounded-xl p-3 text-center print:bg-gray-100 print:border-gray-300">
-                                    <span className="text-[10px] font-bold text-gray-400 uppercase tracking-wider">Exámenes</span>
+                                  <div className="bg-gray-950 border border-gray-800 rounded-xl p-3 text-center print:bg-gray-100 print:border-gray-300">
+                                    <span className="text-[10px] font-bold text-gray-405 uppercase tracking-wider">Exámenes</span>
                                     <p className={`text-xl font-bold my-1.5 ${getGradeColorClass(cData.grades.exams)}`}>{formatGrade(cData.grades.exams)}</p>
                                   </div>
-                                  <div className="bg-gray-955 border border-gray-800 rounded-xl p-3 text-center print:bg-gray-100 print:border-gray-300">
-                                    <span className="text-[10px] font-bold text-gray-400 uppercase tracking-wider">Deberes</span>
+                                  <div className="bg-gray-950 border border-gray-800 rounded-xl p-3 text-center print:bg-gray-100 print:border-gray-300">
+                                    <span className="text-[10px] font-bold text-gray-405 uppercase tracking-wider">Deberes</span>
                                     <p className={`text-xl font-bold my-1.5 ${getGradeColorClass(cData.grades.homework)}`}>{formatGrade(cData.grades.homework)}</p>
                                   </div>
                                   <div className="bg-gray-955 border border-gray-800 rounded-xl p-3 text-center print:bg-gray-100 print:border-gray-300">
-                                    <span className="text-[10px] font-bold text-gray-400 uppercase tracking-wider">Actitud</span>
+                                    <span className="text-[10px] font-bold text-gray-405 uppercase tracking-wider">Actitud</span>
                                     <p className={`text-xl font-bold my-1.5 ${getGradeColorClass(cData.grades.attitude)}`}>{formatGrade(cData.grades.attitude)}</p>
                                   </div>
                                 </div>
@@ -2330,8 +2351,8 @@
                                   </div>
                                 </div>
 
-                                {/* Asistencia */}
-                                <div className="border border-gray-800 rounded-xl p-4 bg-gray-950/30 print:bg-gray-100 print:border-gray-300 space-y-3 text-xs">
+                                {/* Asistencia con desglose de retrasos */}
+                                <div className="border border-gray-800 rounded-xl p-4 bg-gray-955/30 print:bg-gray-100 print:border-gray-300 space-y-3 text-xs">
                                   <h5 className="font-bold text-white print:text-black">Resumen de Asistencia</h5>
                                   <div className="grid grid-cols-2 sm:grid-cols-5 gap-4">
                                     <div>
@@ -2344,7 +2365,7 @@
                                     </div>
                                     <div>
                                       <span className="text-gray-400 block">Faltas</span>
-                                      <span className="font-bold text-rose-450">{cData.attendance.absences} días</span>
+                                      <span className="font-bold text-rose-400">{cData.attendance.absences} días</span>
                                     </div>
                                     <div>
                                       <span className="text-gray-400 block">Retrasos</span>
@@ -2427,14 +2448,14 @@
                           <form onSubmit={handleCreateStaff} className="space-y-4">
                             <div>
                               <label className="block text-[10px] font-bold text-gray-400 uppercase tracking-wider mb-1">Nombre Completo del Profesor</label>
-                              <input type="text" required placeholder="Ej: Dra. María Ortiz" className="w-full bg-gray-950 border border-gray-855 rounded-lg p-2.5 text-sm text-gray-200 placeholder-gray-600 focus:outline-none focus:border-emerald-500" value={newStaffForm.fullName} onChange={(e) => setNewStaffForm({ ...newStaffForm, fullName: e.target.value })} />
+                              <input type="text" required placeholder="Ej: Dra. María Ortiz" className="w-full bg-gray-950 border border-gray-855 rounded-lg p-2.5 text-sm text-gray-200 placeholder-gray-650 focus:outline-none focus:border-emerald-500" value={newStaffForm.fullName} onChange={(e) => setNewStaffForm({ ...newStaffForm, fullName: e.target.value })} />
                             </div>
                             <div>
-                              <label className="block text-[10px] font-bold text-gray-400 uppercase tracking-wider mb-1">Nombre de Usuario (Login)</label>
-                              <input type="text" required placeholder="Ej: maria.ortiz" className="w-full bg-gray-950 border border-gray-855 rounded-lg p-2.5 text-sm text-gray-200 placeholder-gray-650 focus:outline-none focus:border-emerald-500" value={newStaffForm.username} onChange={(e) => setNewStaffForm({ ...newStaffForm, username: e.target.value })} />
+                              <label className="block text-[10px] font-bold text-gray-450 uppercase tracking-wider mb-1">Nombre de Usuario (Login)</label>
+                              <input type="text" required placeholder="Ej: maria.ortiz" className="w-full bg-gray-955 border border-gray-850 rounded-lg p-2.5 text-sm text-gray-200 placeholder-gray-650 focus:outline-none focus:border-emerald-500" value={newStaffForm.username} onChange={(e) => setNewStaffForm({ ...newStaffForm, username: e.target.value })} />
                             </div>
                             <div>
-                              <label className="block text-[10px] font-bold text-gray-400 uppercase tracking-wider mb-1">Contraseña Inicial</label>
+                              <label className="block text-[10px] font-bold text-gray-450 uppercase tracking-wider mb-1">Contraseña Inicial</label>
                               <input type="password" required placeholder="••••••••" className="w-full bg-gray-955 border border-gray-800 rounded-lg p-2.5 text-sm text-gray-200 placeholder-gray-655 focus:outline-none focus:border-emerald-500" value={newStaffForm.password} onChange={(e) => setNewStaffForm({ ...newStaffForm, password: e.target.value })} />
                             </div>
                             <div>
@@ -2476,7 +2497,7 @@
                                       <td className="p-3 text-gray-402">{c.level}</td>
                                       <td className="p-3 text-gray-200">{prof ? prof.fullName : 'Sin asignar'}</td>
                                       <td className="p-3 text-right">
-                                        <button onClick={() => handleDeleteClass(c.id)} className="p-1 text-gray-505 hover:text-rose-455"><Icon name="Trash2" className="w-4 h-4" /></button>
+                                        <button onClick={() => handleDeleteClass(c.id)} className="p-1 text-gray-555 hover:text-rose-455"><Icon name="Trash2" className="w-4 h-4" /></button>
                                       </td>
                                     </tr>
                                   );
@@ -2546,7 +2567,7 @@
                   {customModal.type === 'confirm' ? (
                     <>
                       <button onClick={() => { if (customModal.onConfirm) customModal.onConfirm(); setCustomModal({ ...customModal, isOpen: false }); }} className="flex-1 py-2 px-4 bg-indigo-600 hover:bg-indigo-500 text-white font-bold rounded-lg text-xs">Confirmar</button>
-                      <button onClick={() => setCustomModal({ ...customModal, isOpen: false })} className="flex-1 py-2 px-4 bg-gray-800 hover:bg-gray-750 text-gray-300 rounded-lg text-xs">Cancelar</button>
+                      <button onClick={() => setCustomModal({ ...customModal, isOpen: false })} className="flex-1 py-2 px-4 bg-gray-800 hover:bg-gray-755 text-gray-300 rounded-lg text-xs">Cancelar</button>
                     </>
                   ) : (
                     <button onClick={() => setCustomModal({ ...customModal, isOpen: false })} className="w-full py-2 px-4 bg-indigo-600 hover:bg-indigo-500 text-white font-bold rounded-lg text-xs">Entendido</button>
@@ -2573,7 +2594,7 @@
                   </div>
                   <div>
                     <label className="block text-xs font-semibold text-gray-400 uppercase mb-1">📚 Peso de Deberes (%)</label>
-                    <input type="number" min="0" max="100" required className="w-full bg-gray-950 border border-gray-800 rounded-lg p-2.5 text-sm text-gray-200" value={tempWeights.homework} onChange={(e) => setTempWeights({ ...tempWeights, homework: e.target.value })} />
+                    <input type="number" min="0" max="100" required className="w-full bg-gray-955 border border-gray-800 rounded-lg p-2.5 text-sm text-gray-200" value={tempWeights.homework} onChange={(e) => setTempWeights({ ...tempWeights, homework: e.target.value })} />
                   </div>
                   <div>
                     <label className="block text-xs font-semibold text-gray-400 uppercase mb-1">🎯 Peso de Actitud (%)</label>
